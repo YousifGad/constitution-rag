@@ -32,14 +32,14 @@ def build_cross_references(
     # Index articles by (version, number) -> article_id
     version_num_to_id = {}
     for article in articles:
-        version_num_to_id[(article["article_id"].strip(":")[0], article["number"])] = article["article_id"]
+        version_num_to_id[(article["article_id"].split(":")[0], article["number"])] = article["article_id"]
 
     adjacency = {}
     unresolved = []
 
     for article in sorted(articles, key=lambda a: a["article_id"]):
         src_id = article["article_id"]
-        version = article["article_id"].strip(":")[0]
+        version = article["article_id"].split(":")[0]
         seen_targets = []
 
         for ref_num in extract_referenced_numbers(article["text_ar"]):

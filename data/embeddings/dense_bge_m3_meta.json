@@ -1,0 +1,8 @@
+{
+  "model_name": "BAAI/bge-m3",
+  "revision": "main",
+  "num_rows": 504,
+  "embedding_dim": 1024,
+  "dtype": "float32",
+  "normalized": true
+}

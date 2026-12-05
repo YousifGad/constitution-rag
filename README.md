@@ -77,36 +77,30 @@ The purpose of lineage tracking is to connect corresponding articles across vers
 
 The `lineage_id` field provides a stable identifier for connecting related article records across versions.
 
----
 
-## Current Project Structure
+## Retrieval
 
-```text
-data/
-├── raw/
-│   ├── constitution_2014_original.pdf
-│   ├── constitution_2014_amended_2019.pdf
-│   └── SOURCES.md
-│
-├── interim/
-│   ├── constitution_2014_original.jsonl
-│   ├── constitution_2014_original_articles.jsonl
-│   ├── constitution_2014_amended_2019.jsonl
-│   └── constitution_2014_amended_2019_articles.jsonl
-│
-└── processed/
-    ├── constitution_2014_original_articles.jsonl
-    ├── constitution_2014_amended_2019_articles.jsonl
-    └── changes.jsonl
-```
+### BM25 Retrieval
+
+Implemented a BM25-based lexical retrieval baseline using normalized Arabic article text.
+
+This provides a keyword-based retrieval method that will serve as a baseline for evaluating and comparing retrieval approaches.
+
+### Dense Embeddings
+
+Generated dense embeddings for the constitutional articles to support semantic retrieval.
+
+The embeddings provide a vector representation of article content, allowing retrieval based on semantic similarity rather than exact keyword overlap.
+
+### Initial Evaluation Dataset
+
+Created an initial evaluation dataset containing manually prepared questions and their expected relevant articles.
+
+The dataset will be used to evaluate retrieval performance and compare retrieval approaches.
+
 
 ## Next Development Milestones
 
-- [ ] Cross-reference extraction and validation.
-- [ ] Article-level chunking and metadata enrichment.
-- [ ] Exact article lookup.
-- [ ] BM25 lexical retrieval baseline.
-- [ ] Initial retrieval evaluation dataset.
-- [ ] Dense and hybrid retrieval.
+- [ ] Hybrid retrieval.
 - [ ] Citation-grounded answer generation and abstention.
 - [ ] API development and evaluation.
