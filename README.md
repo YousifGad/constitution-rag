@@ -86,21 +86,57 @@ Implemented a BM25-based lexical retrieval baseline using normalized Arabic arti
 
 This provides a keyword-based retrieval method that will serve as a baseline for evaluating and comparing retrieval approaches.
 
-### Dense Embeddings
+### Dense Retrieval
 
-Generated dense embeddings for the constitutional articles to support semantic retrieval.
+Generated dense embeddings for the constitutional articles to support semantic retrieval using BGE-M3.
 
 The embeddings provide a vector representation of article content, allowing retrieval based on semantic similarity rather than exact keyword overlap.
+
+### Hybrid Retrieval
+
+Implemented hybrid retrieval combining BM25 lexical retrieval and dense semantic retrieval using Reciprocal Rank Fusion (RRF).
+
+Version filtering is applied to retrieval so that results remain within the requested constitutional version.
 
 ### Initial Evaluation Dataset
 
 Created an initial evaluation dataset containing manually prepared questions and their expected relevant articles.
 
-The dataset will be used to evaluate retrieval performance and compare retrieval approaches.
+The dataset is used to evaluate retrieval performance and compare retrieval approaches.
 
+The following metrics are used:
+
+- **Recall@1:** Whether a relevant article appears in the first result.
+- **Recall@5:** Whether a relevant article appears in the top five results.
+- **Recall@10:** Whether a relevant article appears in the top ten results.
+- **MRR:** Mean Reciprocal Rank, measuring how highly the first relevant result is ranked.
+- **Version Correctness:** Whether retrieved results belong to the expected constitutional version.
+
+### Initial Evaluation Results
+
+| System | Recall@1 | Recall@5 | Recall@10 | MRR | Version Correctness |
+|---|---:|---:|---:|---:|---:|
+| BM25 | 0.491 | 0.759 | 0.793 | 0.644 | 1.000 |
+| Dense (BGE-M3) | **0.862** | **0.966** | **1.000** | **0.936** | 1.000 |
+| Hybrid (RRF) | 0.664 | **0.966** | 0.966 | 0.828 | 1.000 |
+
+### Evaluation Analysis
+
+The initial results show that dense retrieval using BGE-M3 currently achieves the strongest overall performance.
+
+Key observations:
+
+- Dense retrieval achieves the highest Recall@1 and MRR, indicating that relevant articles are generally ranked near the top.
+- Dense retrieval achieves perfect Recall@10 on the initial evaluation dataset.
+- Hybrid retrieval achieves the same Recall@5 as dense retrieval but performs worse on Recall@1, Recall@10, and MRR.
+- BM25 provides a useful lexical baseline but performs below dense retrieval across the reported ranking metrics.
+- All three approaches achieve 1.000 version correctness on the initial evaluation dataset.
+
+These results suggest that the current RRF configuration does not improve on dense retrieval alone. Further error analysis is needed to understand how lexical candidates affect the fused ranking.
+
+The results are preliminary and should be interpreted in the context of the size and composition of the initial evaluation dataset. They are not a claim of general performance across all constitutional questions.
 
 ## Next Development Milestones
 
-- [ ] Hybrid retrieval.
 - [ ] Citation-grounded answer generation and abstention.
 - [ ] API development and evaluation.
