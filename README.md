@@ -1,118 +1,22 @@
-## Text Extraction and Quality Assurance
+# Constitution RAG
 
-The Arabic text of both constitutional versions was extracted using the OCR model [`NAMAA-Space/Qari-OCR-0.4.0-VL-4B-Instruct`](https://huggingface.co/NAMAA-Space/Qari-OCR-0.4.0-VL-4B-Instruct), followed by manual review and correction.
+A **version-aware retrieval system for the 2014 Egyptian Constitution and its 2019 amendments**, built for Arabic text.
 
-### Extraction Process
+Constitutional questions are rarely version-neutral: an article may have been changed, added, or repealed between the 2014 original and the 2019 amended text. This project treats the two versions as first-class citizens. It parses both documents into articles, links corresponding articles across versions, and retrieves results *within the version the user asked about*.
 
-- **2014 Original Constitution:** The original PDF did not contain a text layer, so OCR was necessary to extract its Arabic content.
-- **2019 Amended Constitution:** Initial text extraction using PyMuPDF (`get_text()`) produced messy and unreliable output. Consequently, OCR was used instead.
+## Highlights
 
-### Manual Review
+- **Arabic OCR pipeline** with manual review of the extracted text.
+- **Article-level segmentation** that handles multi-page articles, several articles on one line, `مكرر` (mukarrar) articles, and in-text references that look like headings.
+- **Cross-version lineage:** every article gets a stable `lineage_id`, and each lineage is classified as `unchanged`, `amended`, `repealed`, or `added`.
+- **Three retrievers behind one interface:** BM25, dense (BGE-M3 + FAISS), and hybrid (Reciprocal Rank Fusion).
+- **Version filtering:** each version has its own index, so results never leak across versions.
+- **Exact article lookup** for queries such as `المادة 140` or `مادة (244 مكرر)`.
+- **Reproducible evaluation** with Recall@k, MRR, and version correctness.
 
-After OCR extraction, I manually reviewed both extracted texts against their respective source documents and corrected minor OCR errors and formatting issues.
+## Results
 
-### Data Integrity
-
-- Original source PDFs are preserved unchanged.
-- Extracted text is stored in JSONL format.
-- Each JSONL record includes its page number and constitutional version.
-- Manual corrections were made to the extracted text without modifying the original source documents.
-- OCR output was reviewed manually; perfect transcription accuracy is not assumed.
-
-
-### Article-Level Segmentation
-
-Implemented an article segmentation pipeline to transform page-level OCR output into individual constitutional articles.
-
-The segmentation process handles:
-
-- Arabic article numbering.
-- Articles spanning multiple pages.
-- Multiple articles appearing on the same page or line.
-- Suffixed articles, such as `مادة (٢٤٤ مكرر)`.
-- In-text references to other articles, which must not be mistaken for article headings.
-- OCR reading-order inconsistencies in article headings.
-
-The resulting article records retain their source page information and original Arabic text.
-
-### Arabic Text Normalization
-
-Implemented Arabic text normalization for retrieval while preserving the original extracted text.
-
-The intended normalization operations include:
-
-- Removing Arabic diacritics.
-- Removing tatweel characters.
-- Normalizing Alef variants.
-- Normalizing Yeh variants.
-- Standardizing whitespace.
-
-Original text and normalized search text are stored separately to avoid losing the source wording.
-
-### Article Data Schema and Validation
-
-Defined a Pydantic model to validate the article records and maintain a consistent data structure across both constitutional versions.
-
-The schema includes:
-
-| Field | Description |
-|---|---|
-| `article_id` | Unique identifier for an article within a version |
-| `lineage_id` | Identifier connecting corresponding articles across versions |
-| `version` | Original or amended version |
-| `number` | Article number |
-| `suffix` | Article suffix, when present |
-| `text_ar` | Original Arabic article text |
-| `text_ar_search` | Normalized Arabic text for retrieval |
-| `start_page` | First source page |
-| `end_page` | Last source page |
-| `status` | Article status |
-| `refs` | References to other articles |
-
-### Article Lineage Matching
-
-Implemented article lineage matching between the original 2014 Constitution and its 2019 amended version.
-
-The purpose of lineage tracking is to connect corresponding articles across versions, allowing the system to identify and trace constitutional changes.
-
-The `lineage_id` field provides a stable identifier for connecting related article records across versions.
-
-
-## Retrieval
-
-### BM25 Retrieval
-
-Implemented a BM25-based lexical retrieval baseline using normalized Arabic article text.
-
-This provides a keyword-based retrieval method that will serve as a baseline for evaluating and comparing retrieval approaches.
-
-### Dense Retrieval
-
-Generated dense embeddings for the constitutional articles to support semantic retrieval using BGE-M3.
-
-The embeddings provide a vector representation of article content, allowing retrieval based on semantic similarity rather than exact keyword overlap.
-
-### Hybrid Retrieval
-
-Implemented hybrid retrieval combining BM25 lexical retrieval and dense semantic retrieval using Reciprocal Rank Fusion (RRF).
-
-Version filtering is applied to retrieval so that results remain within the requested constitutional version.
-
-### Initial Evaluation Dataset
-
-Created an initial evaluation dataset containing manually prepared questions and their expected relevant articles.
-
-The dataset is used to evaluate retrieval performance and compare retrieval approaches.
-
-The following metrics are used:
-
-- **Recall@1:** Whether a relevant article appears in the first result.
-- **Recall@5:** Whether a relevant article appears in the top five results.
-- **Recall@10:** Whether a relevant article appears in the top ten results.
-- **MRR:** Mean Reciprocal Rank, measuring how highly the first relevant result is ranked.
-- **Version Correctness:** Whether retrieved results belong to the expected constitutional version.
-
-### Initial Evaluation Results
+Retrieval quality on the initial hand-built evaluation set:
 
 | System | Recall@1 | Recall@5 | Recall@10 | MRR | Version Correctness |
 |---|---:|---:|---:|---:|---:|
@@ -120,23 +24,255 @@ The following metrics are used:
 | Dense (BGE-M3) | **0.862** | **0.966** | **1.000** | **0.936** | 1.000 |
 | Hybrid (RRF) | 0.664 | **0.966** | 0.966 | 0.828 | 1.000 |
 
-### Evaluation Analysis
+**Takeaways**
 
-The initial results show that dense retrieval using BGE-M3 currently achieves the strongest overall performance.
+- Dense retrieval with BGE-M3 is the strongest system on every ranking metric.
+- The current RRF configuration does **not** improve on dense retrieval alone. Hybrid ties on Recall@5 but is worse on Recall@1, Recall@10, and MRR. One lever worth testing is the default `candidate_k=5`, which caps how many candidates each retriever contributes to the fusion.
+- All three systems achieve 1.000 version correctness.
 
-Key observations:
+These results are preliminary. They reflect the size and composition of the initial evaluation set and are not a claim of general performance across all constitutional questions.
 
-- Dense retrieval achieves the highest Recall@1 and MRR, indicating that relevant articles are generally ranked near the top.
-- Dense retrieval achieves perfect Recall@10 on the initial evaluation dataset.
-- Hybrid retrieval achieves the same Recall@5 as dense retrieval but performs worse on Recall@1, Recall@10, and MRR.
-- BM25 provides a useful lexical baseline but performs below dense retrieval across the reported ranking metrics.
-- All three approaches achieve 1.000 version correctness on the initial evaluation dataset.
+## How it works
 
-These results suggest that the current RRF configuration does not improve on dense retrieval alone. Further error analysis is needed to understand how lexical candidates affect the fused ranking.
+```mermaid
+flowchart LR
+    A[Source PDFs] --> B[OCR: Qari-OCR]
+    B --> C[Page JSONL]
+    C --> D[Article segmentation]
+    D --> E[Normalization + schema]
+    E --> F[Lineage matching]
+    E --> G[Cross-references]
+    F --> H[Chunks]
+    H --> I[BM25]
+    H --> J[Dense: BGE-M3 + FAISS]
+    I --> K[Hybrid: RRF]
+    J --> K
+    I --> L[Evaluation]
+    J --> L
+    K --> L
+```
 
-The results are preliminary and should be interpreted in the context of the size and composition of the initial evaluation dataset. They are not a claim of general performance across all constitutional questions.
+### 1. Text extraction
 
-## Next Development Milestones
+Both PDFs are rendered to images with PyMuPDF (200 DPI) and transcribed with the OCR model [`NAMAA-Space/Qari-OCR-0.4.0-VL-4B-Instruct`](https://huggingface.co/NAMAA-Space/Qari-OCR-0.4.0-VL-4B-Instruct).
 
-- [ ] Citation-grounded answer generation and abstention.
-- [ ] API development and evaluation.
+- **2014 original:** the PDF has no text layer, so OCR was required.
+- **2019 amended:** plain PyMuPDF text extraction was messy and unreliable, so OCR was used here as well.
+
+After OCR, both texts were manually reviewed against the source documents and corrected for minor OCR and formatting errors. Perfect transcription accuracy is not assumed. The original PDFs are never modified, and each page is stored as one JSONL record with its page number and source version.
+
+### 2. Article segmentation
+
+`scripts/segment_articles.py` turns page-level OCR output into individual articles. It uses a regular expression for headings such as `مادة (٢٤٤ مكرر)` and **enforces sequential numbering**: a match is only accepted as an article start if it is the next expected number (or a `مكرر` of the previous one). This is what prevents in-text references like "وفقاً للمادة (102)" from being mistaken for headings.
+
+It also handles articles that span pages, several articles on a single OCR line, and the footer pages at the end of each document.
+
+### 3. Normalization
+
+`normalize_arabic` produces a search-friendly form of the text while the original wording is preserved separately:
+
+- Unicode NFKC normalization
+- Removal of diacritics and tatweel
+- Alef variants (`أ إ آ ٱ`) → `ا`
+- Yeh variant `ى` → `ي`
+- Arabic-Indic digits → ASCII digits
+- Whitespace collapsing
+
+### 4. Lineage matching
+
+`ingest/lineage.py` pairs articles across versions by `(number, suffix)` and compares their normalized text with `difflib.SequenceMatcher`:
+
+| `change_type` | Meaning |
+|---|---|
+| `unchanged` | Present in both versions with similarity ≥ 0.9 |
+| `amended` | Present in both versions with similarity < 0.9 |
+| `repealed` | Present only in the 2014 original |
+| `added` | Present only in the 2019 amended text |
+
+Each record carries `_similarity` and `_needs_review` fields so that every non-`unchanged` case can be checked by hand. The resulting `lineage_id` is attached to every article.
+
+### 5. Cross-references
+
+`ingest/references.py` extracts references to other articles (single articles and ranges such as `المواد من 10 إلى 15`) and resolves them to article IDs within the same version. Output goes to `data/processed/references.jsonl`.
+
+### 6. Chunking
+
+Each article becomes one chunk. A context header is prepended to the normalized search text so that the embedding and the BM25 index both "know" which version and article they are looking at:
+
+```
+[دستور 2014 (معدل 2019) | مادة 140]
+<normalized article text>
+```
+
+### 7. Retrieval
+
+| Retriever | Implementation | Notes |
+|---|---|---|
+| `BM25ArticleRetriever` | `rank-bm25` (`BM25Okapi`) | One index per version, whitespace tokenization on normalized text |
+| `DenseArticleRetriever` | `BAAI/bge-m3` + FAISS `IndexFlatIP` | Normalized embeddings (1024-dim), one index per version |
+| `HybridArticleRetriever` | Reciprocal Rank Fusion | `candidate_k=5`, `rrf_k=60` by default |
+| `ExactArticleLookup` | Dictionary lookup | Parses queries like `مادة (244 مكرر)`; `الدستور الأصلي` switches to the 2014 original |
+
+All `search()` methods share the signature `search(query, version="2014-amended-2019", k=3)` and return dictionaries with `article_id`, `version`, `number`, `score`, and `text_ar`.
+
+## Getting started
+
+### Requirements
+
+- Python ≥ 3.12
+- [`uv`](https://docs.astral.sh/uv/)
+- A CUDA-capable GPU is strongly recommended for the OCR step. Embedding the ~500 articles with BGE-M3 also runs on CPU.
+
+`pyproject.toml` pulls PyTorch from the `pytorch-cu134` index. If you are on a CPU-only machine or a different CUDA version, change `[tool.uv.sources]` and `[[tool.uv.index]]` accordingly.
+
+### Install
+
+```bash
+git clone https://github.com/yousifgad/constitution-rag.git
+cd constitution-rag
+uv sync
+```
+
+### Add the source documents
+
+Download the two PDFs listed in [`data/raw/SOURCES.md`](data/raw/SOURCES.md) and save them as:
+
+```
+data/raw/constitution_2014_original.pdf
+data/raw/constitution_2014_amended_2019.pdf
+```
+
+`SOURCES.md` also records SHA-256 checksums. Verify yours with:
+
+```bash
+uv run python scripts/calculate_checksums.py
+```
+
+### Run the pipeline
+
+Create `data/interim/` and `data/processed/` if they don't exist, then run the stages in order:
+
+```bash
+# 1. OCR (GPU recommended); writes data/interim/*.jsonl
+uv run python scripts/extract_constitutions_text.py
+
+# 2. Split pages into articles
+uv run python scripts/segment_articles.py
+
+# 3. Validate, normalize, and write processed article records
+uv run python -m constitution_rag.ingest.process_articles
+
+# 4. Match articles across versions and attach lineage_id
+uv run python -m constitution_rag.ingest.lineage
+
+# 5. Extract cross-references between articles
+uv run python -m constitution_rag.ingest.references
+
+# 6. Build retrieval chunks
+uv run python -m constitution_rag.ingest.chunks
+
+# 7. Benchmark BM25, dense, and hybrid retrieval
+uv run python -m constitution_rag.evaluation.metrics
+```
+
+Between steps 1 and 2, review the OCR output manually as described above.
+
+### Query the retrievers
+
+```python
+from constitution_rag.utils.utils import read_jsonl_records
+from constitution_rag.ingest.lexical import BM25ArticleRetriever
+from constitution_rag.ingest.dense import DenseArticleRetriever
+from constitution_rag.ingest.hybrid import HybridArticleRetriever
+from constitution_rag.ingest.lookup import ExactArticleLookup
+
+chunks = read_jsonl_records("data/processed/chunks.jsonl")
+
+bm25 = BM25ArticleRetriever(chunks)
+dense = DenseArticleRetriever(chunks)   # encodes all chunks on construction
+hybrid = HybridArticleRetriever(bm25.search, dense.search)
+
+# Semantic search within one version
+hits = dense.search("مدة رئاسة الجمهورية", version="2014-amended-2019", k=5)
+for hit in hits:
+    print(hit["article_id"], round(hit["score"], 3))
+
+# Same question against the original 2014 text
+hits_2014 = hybrid.search("مدة رئاسة الجمهورية", version="2014-original", k=5)
+
+# Exact lookup
+lookup = ExactArticleLookup(chunks)
+article = lookup.lookup_query("نص المادة 140 في الدستور الأصلي")
+```
+
+## Data model
+
+### Article
+
+Validated with Pydantic (`models/articles.py`); unknown fields are rejected.
+
+| Field | Description |
+|---|---|
+| `article_id` | Unique ID within the corpus, e.g. `2014-amended-2019:article-0150-mukarrar` |
+| `lineage_id` | Identifier shared by corresponding articles across versions |
+| `version` | `2014-original` or `2014-amended-2019` |
+| `number` | Article number |
+| `suffix` | Article suffix (e.g. `مكرر`), when present |
+| `text_ar` | Original Arabic text, as extracted and reviewed |
+| `text_ar_search` | Normalized text used for retrieval |
+| `start_page`, `end_page` | Source page range |
+| `status` | Article status |
+| `refs` | References to other articles |
+
+### Evaluation set
+
+`data/eval/gold.jsonl` holds manually prepared questions. Each row has an `id`, `question`, optional `type`, optional `expected_version`, and a list of `gold_article_ids` (empty for questions that have no answer in the corpus).
+
+### Metrics
+
+- **Recall@k:** the share of gold articles found in the top *k* results (k = 1, 5, 10).
+- **MRR:** mean reciprocal rank of the first relevant result.
+- **Version correctness:** the share of retrieved results that belong to the expected version.
+
+Per-question results are written to `data/eval/retrieval_eval.json`.
+
+## Project structure
+
+```
+constitution-rag/
+├── data/
+│   ├── raw/            # source PDFs + SOURCES.md (provenance and checksums)
+│   ├── interim/        # OCR pages and segmented articles
+│   ├── processed/      # articles, lineage, references, chunks
+│   ├── embeddings/     # embedding metadata
+│   └── eval/           # gold questions and evaluation reports
+├── scripts/            # extraction, segmentation, checksums
+├── src/constitution_rag/
+│   ├── ingest/         # normalize, chunks, lineage, references, lookup, retrievers
+│   ├── evaluation/     # metrics and benchmark runner
+│   ├── models/         # Pydantic schemas
+│   └── utils/          # JSONL I/O and query parsing
+└── tests/
+```
+
+## Limitations
+
+- OCR output was manually reviewed, but residual transcription errors are possible.
+- The evaluation set is small and hand-built, so the numbers above should not be treated as general performance.
+- Lineage records classified as `amended`, `repealed`, or `added` are flagged for review. The 0.9 similarity threshold is a heuristic.
+- Hybrid retrieval has not yet been tuned, and its error analysis is still pending.
+
+## Roadmap
+
+- [x] OCR extraction and manual review
+- [x] Article segmentation, normalization, and schema validation
+- [x] Cross-version lineage matching
+- [x] BM25, dense, and hybrid retrieval with version filtering
+- [x] Initial evaluation set and metrics
+- [ ] Hybrid error analysis and tuning
+- [ ] Citation-grounded answer generation and abstention
+- [ ] API development and evaluation
+
+## Sources
+
+Source documents, download dates, and checksums are recorded in [`data/raw/SOURCES.md`](data/raw/SOURCES.md).
